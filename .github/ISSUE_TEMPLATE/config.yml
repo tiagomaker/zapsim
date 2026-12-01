@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: WhatsApp Cloud API documentation
+    url: https://developers.facebook.com/docs/whatsapp/cloud-api
+    about: Questions about the real API itself belong to Meta's documentation.

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>zapsim — WhatsApp Cloud API simulator</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237c5cff'/%3E%3Cpath d='M18 4 8 18h7l-2 10 11-15h-7z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/_zapsim/app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <header class="brand">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M18 4 8 18h7l-2 10 11-15h-7z"/></svg></span>
+      <div>
+        <h1>zapsim</h1>
+        <p id="biz" class="muted">Cloud API simulator</p>
+      </div>
+      <span id="conn" class="conn" title="Live connection"></span>
+    </header>
+
+    <form id="new-contact" class="new-contact" autocomplete="off">
+      <input name="phone" placeholder="+55 11 99999-0001" aria-label="Phone number" required>
+      <input name="name" placeholder="Name" aria-label="Contact name">
+      <button type="submit" title="Add contact">+</button>
+    </form>
+
+    <ul id="contacts" class="contacts" aria-label="Contacts"></ul>
+    <p id="no-contacts" class="empty">No contacts yet.<br>Add one above, or just send a message to any number through the API.</p>
+  </aside>
+
+  <main class="stage">
+    <section id="phone" class="phone" aria-label="Customer phone">
+      <header class="phone-head">
+        <div class="avatar" id="chat-avatar">?</div>
+        <div class="who">
+          <strong id="chat-name">Select a contact</strong>
+          <span id="chat-sub" class="muted"></span>
+        </div>
+        <span id="window" class="window"></span>
+        <div class="head-actions">
+          <button id="btn-read" class="ghost" title="Customer reads all messages">Read all</button>
+          <button id="btn-expire" class="ghost" title="Close the 24h customer service window">Expire window</button>
+        </div>
+      </header>
+      <div id="messages" class="messages"></div>
+      <form id="composer" class="composer" autocomplete="off">
+        <label class="icon-btn" title="Send an image or document as the customer">
+          <input id="file" type="file" hidden>
+          <svg viewBox="0 0 24 24"><path d="M16.5 6.5v10a4.5 4.5 0 0 1-9 0V5a3 3 0 0 1 6 0v10.5a1.5 1.5 0 0 1-3 0V6.5"/></svg>
+        </label>
+        <button type="button" id="btn-location" class="icon-btn" title="Share a location as the customer">
+          <svg viewBox="0 0 24 24"><path d="M12 21s-7-6.3-7-11.5A7 7 0 0 1 19 9.5C19 14.7 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+        </button>
+        <input id="text" placeholder="Type as the customer…" aria-label="Message text">
+        <button type="submit" class="send" title="Send as customer">
+          <svg viewBox="0 0 24 24"><path d="M4 20 21 12 4 4l2 8-2 8zM6 12h8"/></svg>
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <aside class="inspector">
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="api" class="active">API <span id="count-api" class="count"></span></button>
+      <button role="tab" data-tab="webhooks">Webhooks <span id="count-hooks" class="count"></span></button>
+      <button role="tab" data-tab="chaos">Chaos</button>
+      <button role="tab" data-tab="setup">Setup</button>
+    </nav>
+
+    <section id="tab-api" class="tab active">
+      <ul id="logs" class="log-list"></ul>
+      <p class="empty" id="no-logs">Graph API calls show up here.<br>Try the curl snippet in <b>Setup</b>.</p>
+    </section>
+
+    <section id="tab-webhooks" class="tab">
+      <div id="hook-target" class="hook-target"></div>
+      <ul id="hooks" class="log-list"></ul>
+      <p class="empty" id="no-hooks">Webhooks zapsim sends to your app show up here.</p>
+    </section>
+
+    <section id="tab-chaos" class="tab">
+      <p class="hint">Inject failures to see how your integration copes. Changes apply immediately.</p>
+      <form id="chaos" class="chaos">
+        <label>Webhook latency <output data-for="webhook_delay_ms"></output>
+          <input type="range" name="webhook_delay_ms" min="0" max="10000" step="250"></label>
+        <label>Duplicate webhooks <output data-for="duplicate_rate"></output>
+          <input type="range" name="duplicate_rate" min="0" max="1" step="0.05"></label>
+        <label>Drop webhooks <output data-for="drop_rate"></output>
+          <input type="range" name="drop_rate" min="0" max="1" step="0.05"></label>
+        <label>Fail outbound messages (131026) <output data-for="fail_rate"></output>
+          <input type="range" name="fail_rate" min="0" max="1" step="0.05"></label>
+        <fieldset>
+          <legend>Force the next Graph responses to fail</legend>
+          <div class="row">
+            <select name="next_code">
+              <option value="130429">130429 · Rate limit hit</option>
+              <option value="131056">131056 · Pair rate limit</option>
+              <option value="190">190 · Access token expired</option>
+              <option value="131000">131000 · Something went wrong (500)</option>
+              <option value="131016">131016 · Service unavailable (503)</option>
+              <option value="133010">133010 · Account not registered</option>
+              <option value="100">100 · Invalid parameter</option>
+            </select>
+            <input type="number" name="next_count" min="1" max="100" value="1" aria-label="How many requests">
+            <button type="button" id="btn-next-error">Arm</button>
+          </div>
+          <p id="armed" class="armed"></p>
+        </fieldset>
+        <button type="button" id="btn-chaos-reset" class="ghost">Turn chaos off</button>
+      </form>
+    </section>
+
+    <section id="tab-setup" class="tab">
+      <div class="setup">
+        <label>Webhook URL
+          <div class="row">
+            <input id="webhook-url" placeholder="http://localhost:3000/webhook">
+            <button id="btn-save-url">Save</button>
+          </div>
+        </label>
+        <div class="row">
+          <button id="btn-verify" class="ghost">Run verification handshake</button>
+          <label class="switch"><input type="checkbox" id="auto-read"> Customer auto-reads</label>
+        </div>
+        <p id="verify-result" class="hint"></p>
+        <dl id="creds" class="creds"></dl>
+        <h3>Quick test</h3>
+        <pre id="curl" class="code"></pre>
+        <button id="btn-copy-curl" class="ghost small">Copy</button>
+        <h3>Templates</h3>
+        <ul id="templates" class="templates"></ul>
+        <h3>Danger zone</h3>
+        <button id="btn-reset" class="danger">Reset all data</button>
+      </div>
+    </section>
+  </aside>
+</div>
+
+<dialog id="detail">
+  <form method="dialog">
+    <header><strong id="detail-title"></strong><button aria-label="Close">×</button></header>
+    <div id="detail-body"></div>
+  </form>
+</dialog>
+<div id="toast" class="toast" role="status"></div>
+<script src="/_zapsim/app.js"></script>
+</body>
+</html>

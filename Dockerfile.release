@@ -1,0 +1,18 @@
+# syntax=docker/dockerfile:1
+# Packages the prebuilt static binaries produced by the release workflow.
+# Expects dist/amd64/zapsim and dist/arm64/zapsim in the build context.
+
+FROM --platform=$BUILDPLATFORM alpine:3 AS certs
+RUN apk add --no-cache ca-certificates
+
+FROM scratch
+ARG TARGETARCH
+LABEL org.opencontainers.image.source="https://github.com/tiagomaker/zapsim" \
+      org.opencontainers.image.description="Local WhatsApp Cloud API simulator for developers" \
+      org.opencontainers.image.licenses="MIT"
+COPY --from=certs /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY dist/${TARGETARCH}/zapsim /zapsim
+ENV ZAPSIM_ADDR=0.0.0.0:4004
+EXPOSE 4004
+USER 65534:65534
+ENTRYPOINT ["/zapsim"]

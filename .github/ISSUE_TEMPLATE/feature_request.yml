@@ -1,0 +1,22 @@
+name: Feature request
+description: A new endpoint, message type, webhook field or testing feature.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to test?
+      description: Describe the scenario your bot needs to handle.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Endpoint, payload or UI change you have in mind. Links to Meta documentation help a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
