@@ -11,6 +11,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # The ref of dtolnay/rust-toolchain is the Rust version it installs, not
+      # a version of the action: the MSRV job must stay on rust-version (1.88).
+      - dependency-name: dtolnay/rust-toolchain
     groups:
       actions:
         patterns: ["*"]
