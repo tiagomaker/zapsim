@@ -116,7 +116,7 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .msg .header { font-weight: 700; margin-bottom: 4px; }
 .msg .reactions { position: absolute; bottom: -12px; right: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; font-size: 12px; }
 .msg.has-reaction { margin-bottom: 12px; }
-.msg .react-btn { position: absolute; top: 4px; right: -28px; opacity: 0; border: 0; background: transparent; font-size: 15px; padding: 0 4px; }
+.msg .react-btn { position: absolute; top: 4px; left: -28px; opacity: 0; border: 0; background: transparent; font-size: 15px; padding: 0 4px; }
 .msg.out:hover .react-btn { opacity: 0.8; }
 .choices { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .choices button { background: rgba(255, 255, 255, 0.06); border: 0; border-radius: 8px; padding: 7px; color: var(--accent-2); font-weight: 600; }

@@ -200,7 +200,7 @@ fn media(kind: &str, p: &Value, store: &Store) -> Result<Value, GraphError> {
         }
         (Some(id), None) => {
             let media = store.media.get(id).ok_or_else(|| {
-                GraphError::invalid_value(format!(
+                GraphError::invalid_parameter(format!(
                     "{kind}['id']: media {id} was not found. Upload it first."
                 ))
             })?;
@@ -302,8 +302,10 @@ fn interactive(p: &Value) -> Result<Value, GraphError> {
     let kind = require_str(p, "type", "interactive['type']")?;
 
     let body = p.get("body").and_then(|b| str_field(b, "text"));
+    // List messages allow a longer body than reply buttons and CTA URL buttons.
+    let body_max = if kind == "list" { 4096 } else { 1024 };
     match (kind, body) {
-        (_, Some(t)) => check_range(t, 1, 1024, "interactive['body']['text']")?,
+        (_, Some(t)) => check_range(t, 1, body_max, "interactive['body']['text']")?,
         ("button" | "list" | "cta_url", None) => {
             return Err(GraphError::missing("interactive['body']['text']"));
         }
@@ -640,6 +642,38 @@ mod tests {
             } }
         });
         assert_eq!(code(outbound(&body, &store())), 131009);
+    }
+
+    #[test]
+    fn list_body_may_be_longer_than_button_body() {
+        let s = store();
+        let list = |len: usize| {
+            json!({
+                "messaging_product": "whatsapp", "to": "5511999990001", "type": "interactive",
+                "interactive": { "type": "list", "body": { "text": "a".repeat(len) }, "action": {
+                    "button": "Open", "sections": [ { "rows": [ { "id": "r1", "title": "Row" } ] } ]
+                } }
+            })
+        };
+        assert!(outbound(&list(4096), &s).is_ok());
+        assert_eq!(code(outbound(&list(4097), &s)), 131009);
+
+        let buttons = |len: usize| {
+            json!({
+                "messaging_product": "whatsapp", "to": "5511999990001", "type": "interactive",
+                "interactive": { "type": "button", "body": { "text": "a".repeat(len) }, "action": {
+                    "buttons": [ { "type": "reply", "reply": { "id": "b1", "title": "Option" } } ]
+                } }
+            })
+        };
+        assert!(outbound(&buttons(1024), &s).is_ok());
+        assert_eq!(code(outbound(&buttons(1025), &s)), 131009);
+    }
+
+    #[test]
+    fn unknown_media_id_is_code_100() {
+        let body = json!({ "messaging_product": "whatsapp", "to": "5511999990001", "type": "image", "image": { "id": "999" } });
+        assert_eq!(code(outbound(&body, &store())), 100);
     }
 
     #[test]

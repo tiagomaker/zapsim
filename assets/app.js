@@ -19,6 +19,7 @@ const S = {
   unread: new Map(),
 };
 const MAX_ROWS = 300;
+const GRAPH_VERSION = "v23.0"; // shown in Setup; zapsim accepts any version segment
 
 // ------------------------------------------------------------------ helpers
 const esc = (v) =>
@@ -38,9 +39,10 @@ const dayLabel = (ms) => {
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 };
 const hue = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+const firstChar = (s) => [...(s ?? "")][0] ?? ""; // by code point, so emoji stay whole
 const initials = (name, phone) => {
   const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
-  if (parts.length) return (parts[0][0] + (parts[1]?.[0] ?? "")).toUpperCase();
+  if (parts.length) return (firstChar(parts[0]) + firstChar(parts[1])).toUpperCase();
   return String(phone || "?").slice(-2);
 };
 const avatar = (el, c) => {
@@ -81,7 +83,9 @@ async function api(method, path, body) {
     data = text;
   }
   if (!res.ok) {
-    const msg = data?.error?.message || data?.message || `${res.status} ${res.statusText}`;
+    // Control routes answer {"error": "..."}; uploads answer with a Graph error object.
+    const err = data?.error;
+    const msg = (typeof err === "string" ? err : err?.error_data?.details || err?.message) || data?.message || `${res.status} ${res.statusText}`;
     throw new Error(msg);
   }
   return data;
@@ -171,6 +175,7 @@ function connect() {
   };
 }
 
+const typingTimers = new Map(); // wa_id -> timeout that ends "typing…"
 function handle(type, data) {
   switch (type) {
     case "contact":
@@ -195,8 +200,12 @@ function handle(type, data) {
       break;
     }
     case "typing":
-      if (data.active) S.typing.add(data.wa_id);
-      else S.typing.delete(data.wa_id);
+      clearTimeout(typingTimers.get(data.wa_id));
+      if (data.active) {
+        S.typing.add(data.wa_id);
+        // Like WhatsApp, drop the indicator after 25 seconds without a reply.
+        typingTimers.set(data.wa_id, setTimeout(() => handle("typing", { wa_id: data.wa_id, active: false }), 25_000));
+      } else S.typing.delete(data.wa_id);
       if (data.wa_id === S.active) renderHeader();
       break;
     case "api_log":
@@ -220,6 +229,9 @@ function handle(type, data) {
       renderTemplates();
       break;
     case "reset":
+      S.unread.clear();
+      S.typing.clear();
+    // falls through
     case "resync":
       loadState().catch((e) => toast(e.message, true));
       break;
@@ -442,7 +454,7 @@ function renderMessages(scroll) {
       lastDay = day;
     }
     const emojis = [reactions.get(`in:${m.id}`), reactions.get(`out:${m.id}`)].filter(Boolean);
-    const quoted = m.context?.id ? byId.get(m.context.id) : null;
+    const quoted = m.context ? byId.get(m.context) : null; // context is the quoted message id
     const failed = m.status === "failed";
     const errs = (m.errors ?? []).map((e) => `<div class="err">${esc(e.code)} · ${esc(e.title || e.message)}</div>`).join("");
     html += `<div class="msg ${m.direction}${failed ? " failed" : ""}${emojis.length ? " has-reaction" : ""}" data-id="${esc(m.id)}">
@@ -540,17 +552,18 @@ function renderTemplates() {
 
 function renderSetup() {
   const c = S.config;
+  const graph = `${c.base_url}/${GRAPH_VERSION}`;
   const rows = [
-    ["Base URL", `${c.base_url}/${c.version}`],
+    ["Base URL", graph],
     ["Phone number ID", c.phone_number_id],
     ["WABA ID", c.waba_id],
-    ["Access token", c.access_token_required ? "any non-empty Bearer token" : "not required"],
+    ["Access token", c.access_token_required ? "must match --access-token" : "any non-empty Bearer token"],
     ["App secret", c.app_secret],
     ["Verify token", c.verify_token],
     ["Rate limit", c.rate_limit ? `${c.rate_limit} req/s` : "off"],
   ];
   $("#creds").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd title="Click to copy">${esc(v)}</dd>`).join("");
-  $("#curl").textContent = `curl -s ${c.base_url}/${c.version}/${c.phone_number_id}/messages \\
+  $("#curl").textContent = `curl -s ${graph}/${c.phone_number_id}/messages \\
   -H 'Authorization: Bearer test' \\
   -H 'Content-Type: application/json' \\
   -d '{

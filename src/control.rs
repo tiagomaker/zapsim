@@ -366,7 +366,23 @@ async fn messages(State(state): State<AppState>, Query(q): Query<MessagesQuery>)
     Json(json!({ "data": list }))
 }
 
-/// Partial update: `{"webhook_url"?, "auto_read"?, "chaos"?}`.
+/// Applies a partial `chaos` object on top of the current knobs, so setting
+/// one of them leaves the others as they were.
+fn merge_chaos(current: &Chaos, patch: &Value) -> Result<Chaos, ControlError> {
+    let Value::Object(patch) = patch else {
+        return Err(ControlError::bad_request("chaos must be an object."));
+    };
+    let mut merged = json!(current);
+    for (key, value) in patch {
+        merged[key.as_str()] = value.clone();
+    }
+    serde_json::from_value::<Chaos>(merged)
+        .map(Chaos::clamp)
+        .map_err(|e| ControlError::bad_request(format!("Invalid chaos settings: {e}")))
+}
+
+/// Partial update: `{"webhook_url"?, "auto_read"?, "chaos"?}`. Fields left out
+/// (including individual `chaos` knobs) keep their current value.
 async fn update_settings(State(state): State<AppState>, Json(body): Json<Value>) -> ControlResult {
     let webhook_url = match body.get("webhook_url") {
         None => None,
@@ -392,17 +408,13 @@ async fn update_settings(State(state): State<AppState>, Json(body): Json<Value>)
         Some(Value::Bool(b)) => Some(*b),
         Some(_) => return Err(ControlError::bad_request("auto_read must be a boolean.")),
     };
-    let chaos = match body.get("chaos") {
-        None => None,
-        Some(v) => Some(
-            serde_json::from_value::<Chaos>(v.clone())
-                .map_err(|e| ControlError::bad_request(format!("Invalid chaos settings: {e}")))?
-                .clamp(),
-        ),
-    };
 
     let settings = {
         let mut store = state.store();
+        let chaos = match body.get("chaos") {
+            None => None,
+            Some(patch) => Some(merge_chaos(&store.settings.chaos, patch)?),
+        };
         if let Some(url) = webhook_url {
             store.settings.webhook_url = url;
         }

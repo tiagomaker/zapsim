@@ -85,7 +85,8 @@ async function onMessage(msg) {
   switch (msg.type) {
     case "text": {
       const text = msg.text.body.trim();
-      if (/^(hi|hello|oi|ol[aá]|menu)\b/i.test(text)) return menu(from);
+      // \b is ASCII-only, so it never matches after "á": check for a following letter instead.
+      if (/^(hi|hello|oi|ol[aá]|menu)(?![\p{L}\p{N}_])/iu.test(text)) return menu(from);
       return send(from, "text", { body: `You said: “${text}”. Type *menu* to see options.` }, msg.id);
     }
     case "button":

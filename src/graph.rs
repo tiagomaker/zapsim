@@ -16,7 +16,7 @@ use axum::Json;
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, Request, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -46,6 +46,7 @@ pub fn router(state: AppState) -> Router<AppState> {
             get(list_templates).post(create_template),
         )
         .route("/{version}/{id}/phone_numbers", get(list_phone_numbers))
+        .route_layer(middleware::from_fn_with_state(state.clone(), chaos))
         .fallback(unknown_path)
         .layer(DefaultBodyLimit::max(MAX_UPLOAD))
         .layer(middleware::from_fn_with_state(state.clone(), auth))
@@ -88,6 +89,25 @@ fn bearer(headers: &HeaderMap) -> Option<String> {
     scheme
         .eq_ignore_ascii_case("bearer")
         .then(|| token.trim().to_string())
+}
+
+/// Chaos `next_error`: while armed, every authenticated Graph request fails
+/// with that code.
+async fn chaos(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    let armed = {
+        let mut store = state.store();
+        store
+            .take_next_error()
+            .map(|code| (code, store.settings.clone()))
+    };
+    match armed {
+        Some((code, settings)) => {
+            // Keeps the remaining count shown in the UI in sync.
+            state.emit(Event::Settings(settings));
+            GraphError::from_code(code).into_response()
+        }
+        None => next.run(request).await,
+    }
 }
 
 /// Records every Graph request and response for the inspector.
@@ -189,14 +209,8 @@ async fn send_message(
 ) -> GraphResult {
     let body = parse_json(&body)?;
     check_phone_number_id(&state, &id)?;
-    {
-        let mut store = state.store();
-        if !store.limiter.try_acquire() {
-            return Err(GraphError::rate_limited());
-        }
-        if let Some(code) = store.take_next_error() {
-            return Err(GraphError::from_code(code));
-        }
+    if !state.store().limiter.try_acquire() {
+        return Err(GraphError::rate_limited());
     }
 
     if body.get("status").and_then(Value::as_str) == Some("read") {
@@ -488,6 +502,7 @@ async fn list_templates(
     State(state): State<AppState>,
     Path((_version, id)): Path<(String, String)>,
     Query(query): Query<TemplateQuery>,
+    uri: Uri,
 ) -> GraphResult {
     check_waba_id(&state, &id)?;
     let store = state.store();
@@ -519,12 +534,16 @@ async fn list_templates(
     let end = start + page.len();
     let mut paging = json!({ "cursors": { "before": cursor(start), "after": cursor(end) } });
     if end < matching.len() {
-        paging["next"] = json!(format!(
-            "{}/v21.0/{}/message_templates?limit={limit}&after={}",
-            state.config.base_url(),
-            id,
-            cursor(end)
-        ));
+        // Same request (version, filters, limit) with the cursor moved forward.
+        let mut next = format!("{}{}?", state.config.base_url(), uri.path());
+        for pair in uri.query().unwrap_or_default().split('&') {
+            if !pair.is_empty() && !pair.starts_with("after=") {
+                next.push_str(pair);
+                next.push('&');
+            }
+        }
+        next.push_str(&format!("after={}", cursor(end)));
+        paging["next"] = json!(next);
     }
     Ok(Json(json!({ "data": page, "paging": paging })).into_response())
 }

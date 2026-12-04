@@ -447,6 +447,103 @@ async fn chaos_next_error_applies_count_times() {
 }
 
 #[tokio::test]
+async fn chaos_next_error_applies_to_every_graph_route() {
+    let sim = Sim::start(Config::for_tests()).await;
+    let mut events = sim.state.subscribe();
+    let (status, _) = sim
+        .control(
+            reqwest::Method::PUT,
+            "/settings",
+            json!({ "chaos": { "next_error": { "code": 130429, "count": 2 } } }),
+        )
+        .await;
+    assert_eq!(status, 200);
+
+    let templates = format!(
+        "{}/v23.0/{}/message_templates",
+        sim.base, sim.state.config.waba_id
+    );
+    for url in [sim.graph(""), templates] {
+        let res = sim.http.get(url).bearer_auth(TOKEN).send().await.unwrap();
+        assert_eq!(res.status(), 429);
+        let body: Value = res.json().await.unwrap();
+        assert_eq!(body["error"]["code"], 130429);
+    }
+    let res = sim
+        .http
+        .get(sim.graph(""))
+        .bearer_auth(TOKEN)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+
+    // The UI hears about every armed error that is used up.
+    let mut remaining = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        if let zapsim::store::Event::Settings(s) = event {
+            remaining.push(s.chaos.next_error.map(|e| e.count));
+        }
+    }
+    assert_eq!(remaining, [Some(2), Some(1), None]);
+}
+
+#[tokio::test]
+async fn chaos_settings_update_is_partial() {
+    let sim = Sim::start(Config::for_tests()).await;
+    let put = |body: Value| sim.control(reqwest::Method::PUT, "/settings", body);
+
+    let (status, _) =
+        put(json!({ "chaos": { "webhook_delay_ms": 1500, "duplicate_rate": 0.3 } })).await;
+    assert_eq!(status, 200);
+    let (status, body) =
+        put(json!({ "chaos": { "next_error": { "code": 130429, "count": 3 } } })).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["chaos"]["webhook_delay_ms"], 1500);
+    assert_eq!(body["chaos"]["duplicate_rate"], 0.3);
+    assert_eq!(body["chaos"]["next_error"]["count"], 3);
+
+    let (_, body) = put(json!({ "chaos": { "drop_rate": 0.1 } })).await;
+    assert_eq!(body["chaos"]["duplicate_rate"], 0.3);
+    assert_eq!(body["chaos"]["drop_rate"], 0.1);
+    assert_eq!(body["chaos"]["next_error"]["code"], 130429);
+
+    let (_, body) = put(json!({ "chaos": { "next_error": null } })).await;
+    assert!(body["chaos"]["next_error"].is_null());
+    assert_eq!(body["chaos"]["webhook_delay_ms"], 1500);
+
+    let (status, _) = put(json!({ "chaos": "off" })).await;
+    assert_eq!(status, 400);
+}
+
+#[tokio::test]
+async fn template_paging_next_keeps_version_and_filters() {
+    let sim = Sim::start(Config::for_tests()).await;
+    let first = format!(
+        "{}/v19.0/{}/message_templates?language=en_US&limit=1",
+        sim.base, sim.state.config.waba_id
+    );
+    let page = |url: String| {
+        let request = sim.http.get(url).bearer_auth(TOKEN);
+        async move {
+            let res = request.send().await.unwrap();
+            assert_eq!(res.status(), 200);
+            res.json::<Value>().await.unwrap()
+        }
+    };
+
+    let one = page(first).await;
+    assert_eq!(one["data"][0]["name"], "hello_world");
+    let next = one["paging"]["next"].as_str().unwrap().to_string();
+    assert!(next.starts_with(&format!("{}/v19.0/", sim.base)), "{next}");
+
+    let two = page(next).await;
+    assert_eq!(two["data"].as_array().unwrap().len(), 1);
+    assert_eq!(two["data"][0]["name"], "otp_code");
+    assert!(two["paging"]["next"].is_null(), "{two}");
+}
+
+#[tokio::test]
 async fn rate_limit_returns_130429() {
     let mut cfg = Config::for_tests();
     cfg.rate_limit = 2;

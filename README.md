@@ -168,7 +168,7 @@ Any code can also be forced with chaos `next_error`.
 
 | Code | When |
 |---|---|
-| `100` | Invalid parameter — missing fields, wrong types, bad media IDs, unknown fields. |
+| `100` | Invalid parameter — malformed JSON, missing `messaging_product` or `to`, unsupported message type, unknown media or object IDs. |
 | `190` | Missing or invalid access token. |
 | `130429` | Rate limit hit (`--rate-limit`). |
 | `131008` | Required parameter is missing. |
@@ -256,6 +256,8 @@ curl -X PUT http://127.0.0.1:4004/_zapsim/api/settings -H 'content-type: applica
 | `drop_rate` | Probability (0–1) of silently dropping a webhook. |
 | `fail_rate` | Probability (0–1) that an accepted message later fails with `131026`. |
 | `next_error` | `{"code", "count"}` — the next `count` Graph requests return that error. |
+
+Updates are merged: knobs you leave out keep their current value, so send `0` (or `"next_error": null`) to turn one off.
 
 ## Webhook signatures
 
