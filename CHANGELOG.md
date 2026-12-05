@@ -8,11 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - `PUT /_zapsim/api/settings` merges the `chaos` knobs it receives instead of resetting the ones left out, so moving one slider or arming `next_error` in the UI no longer switches the others off.
-- Chaos `next_error` applies to every Graph route, as documented, not only `/messages`, and the "Armed" note in the UI clears once the errors are used up.
+- Chaos `next_error` applies to every Graph route, as documented, not only `/messages`, and the "Armed" note in the UI clears once the errors are used up, also when the requests that use them arrive at the same time.
 - Interactive list messages accept a body of up to 4096 characters (it was capped at 1024, the limit for reply buttons).
 - Sending media with an unknown `id` returns error `100`, as documented, instead of `131009`.
+- A message with an unsupported `type` returns error `100`, as documented, also when no object with that name comes with it (it was `131008`).
 - `paging.next` in the template list keeps the requested Graph version and filters; it used to point at `v21.0` and drop `name`, `status` and `language`.
-- UI: replies show the quoted message; control API errors show their text instead of "400 Bad Request"; Setup shows the Graph base URL (`/v23.0`, not the zapsim version) and the real access token rule; the reaction button no longer overflows the chat; "typing…" ends after 25 seconds; avatars keep emoji initials whole; unread badges are cleared on reset.
+- UI: replies show the quoted message; control API errors show their text instead of "400 Bad Request"; Setup shows the Graph base URL (`/v23.0`, not the zapsim version) and the real access token rule, and its sample `curl` shows where the token goes when `--access-token` is set; the reaction button no longer overflows the chat; "typing…" ends after 25 seconds; avatars keep emoji initials whole, flags and skin tones included; unread badges are cleared on reset.
+- The startup log shows the Graph URL with `v23.0`, like the README and the UI (it said `v21.0`).
 - Echo bot: "olá" opens the menu like "ola" does.
 
 ## [0.1.0] - 2026-12-01

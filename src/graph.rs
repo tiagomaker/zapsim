@@ -96,16 +96,17 @@ fn bearer(headers: &HeaderMap) -> Option<String> {
 async fn chaos(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let armed = {
         let mut store = state.store();
-        store
-            .take_next_error()
-            .map(|code| (code, store.settings.clone()))
+        let code = store.take_next_error();
+        if code.is_some() {
+            // Keeps the remaining count shown in the UI in sync. Sent before the
+            // lock is released, so requests arriving together report in the
+            // order they used the errors up.
+            state.emit(Event::Settings(store.settings.clone()));
+        }
+        code
     };
     match armed {
-        Some((code, settings)) => {
-            // Keeps the remaining count shown in the UI in sync.
-            state.emit(Event::Settings(settings));
-            GraphError::from_code(code).into_response()
-        }
+        Some(code) => GraphError::from_code(code).into_response(),
         None => next.run(request).await,
     }
 }

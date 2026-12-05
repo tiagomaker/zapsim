@@ -424,9 +424,12 @@ async fn update_settings(State(state): State<AppState>, Json(body): Json<Value>)
         if let Some(chaos) = chaos {
             store.settings.chaos = chaos;
         }
-        store.settings.clone()
+        let settings = store.settings.clone();
+        // Sent before the lock is released: a Graph request that uses up an
+        // armed error right after this must not be reported ahead of it.
+        state.emit(Event::Settings(settings.clone()));
+        settings
     };
-    state.emit(Event::Settings(settings.clone()));
     Ok(Json(json!(settings)))
 }
 

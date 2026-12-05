@@ -488,6 +488,45 @@ async fn chaos_next_error_applies_to_every_graph_route() {
     assert_eq!(remaining, [Some(2), Some(1), None]);
 }
 
+/// Requests that use up the armed errors at the same time report the remaining
+/// count in the order they took it, so the last thing the UI hears is "none left".
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn chaos_next_error_events_keep_their_order_under_concurrency() {
+    const FANOUT: u32 = 8;
+    let sim = Sim::start(Config::for_tests()).await;
+    let expected: Vec<Option<u32>> = (1..=FANOUT).rev().map(Some).chain([None]).collect();
+
+    for round in 0..300 {
+        let mut events = sim.state.subscribe();
+        let (status, _) = sim
+            .control(
+                reqwest::Method::PUT,
+                "/settings",
+                json!({ "chaos": { "next_error": { "code": 130429, "count": FANOUT } } }),
+            )
+            .await;
+        assert_eq!(status, 200);
+
+        let requests: Vec<_> = (0..FANOUT)
+            .map(|_| {
+                let request = sim.http.get(sim.graph("")).bearer_auth(TOKEN);
+                tokio::spawn(async move { request.send().await.unwrap().status().as_u16() })
+            })
+            .collect();
+        for request in requests {
+            assert_eq!(request.await.unwrap(), 429);
+        }
+
+        let mut remaining = Vec::new();
+        while let Ok(event) = events.try_recv() {
+            if let zapsim::store::Event::Settings(s) = event {
+                remaining.push(s.chaos.next_error.map(|e| e.count));
+            }
+        }
+        assert_eq!(remaining, expected, "round {round}");
+    }
+}
+
 #[tokio::test]
 async fn chaos_settings_update_is_partial() {
     let sim = Sim::start(Config::for_tests()).await;

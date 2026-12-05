@@ -125,7 +125,7 @@ pub async fn serve(config: Config) -> std::io::Result<()> {
         c.addr
     );
     tracing::info!("  UI           {base}/");
-    tracing::info!("  Graph API    {base}/v21.0/{}/messages", c.phone_number_id);
+    tracing::info!("  Graph API    {base}/v23.0/{}/messages", c.phone_number_id);
     let webhook_url = state.store().settings.webhook_url.clone();
     match webhook_url {
         Some(url) => tracing::info!("  Webhook      {url}"),

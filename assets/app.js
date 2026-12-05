@@ -39,7 +39,13 @@ const dayLabel = (ms) => {
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 };
 const hue = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-const firstChar = (s) => [...(s ?? "")][0] ?? ""; // by code point, so emoji stay whole
+// By grapheme, so emoji made of several code points (flags, skin tones, families) stay whole.
+const graphemes = typeof Intl.Segmenter === "function" ? new Intl.Segmenter() : null;
+const firstChar = (s) => {
+  const str = String(s ?? "");
+  if (!graphemes) return [...str][0] ?? "";
+  return graphemes.segment(str)[Symbol.iterator]().next().value?.segment ?? "";
+};
 const initials = (name, phone) => {
   const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
   if (parts.length) return (firstChar(parts[0]) + firstChar(parts[1])).toUpperCase();
@@ -525,9 +531,12 @@ function renderSettings() {
     if (document.activeElement !== form.elements[key]) form.elements[key].value = ch[key] ?? 0;
     paintOutput(key);
   }
-  $("#armed").textContent = ch.next_error
-    ? `Armed: next ${ch.next_error.count} Graph request${ch.next_error.count > 1 ? "s" : ""} fail with ${ch.next_error.code}.`
-    : "";
+  const armed = ch.next_error;
+  $("#armed").textContent = !armed
+    ? ""
+    : armed.count > 1
+      ? `Armed: the next ${armed.count} Graph requests fail with ${armed.code}.`
+      : `Armed: the next Graph request fails with ${armed.code}.`;
   const url = $("#webhook-url");
   if (document.activeElement !== url) url.value = S.settings.webhook_url ?? "";
   $("#auto-read").checked = !!S.settings.auto_read;
@@ -563,8 +572,10 @@ function renderSetup() {
     ["Rate limit", c.rate_limit ? `${c.rate_limit} req/s` : "off"],
   ];
   $("#creds").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd title="Click to copy">${esc(v)}</dd>`).join("");
+  // The page never receives the token itself: with --access-token set, the sample shows where it goes.
+  const token = c.access_token_required ? "<your --access-token>" : "test";
   $("#curl").textContent = `curl -s ${graph}/${c.phone_number_id}/messages \\
-  -H 'Authorization: Bearer test' \\
+  -H 'Authorization: Bearer ${token}' \\
   -H 'Content-Type: application/json' \\
   -d '{
     "messaging_product": "whatsapp",

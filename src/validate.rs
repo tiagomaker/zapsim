@@ -107,27 +107,26 @@ pub fn outbound(body: &Value, store: &Store) -> Result<Outbound, GraphError> {
     })?;
 
     let kind = str_field(body, "type").unwrap_or("text").to_string();
-    let payload = body.get(&kind).filter(|v| !v.is_null());
-    let payload = match payload {
-        Some(p) if p.is_object() || (kind == "contacts" && p.is_array()) => p,
-        Some(_) => {
-            return Err(GraphError::invalid_value(format!(
-                "{kind} must be an object."
-            )));
-        }
-        None => return Err(GraphError::missing(&kind)),
+    // Looked at only once the type is known: an unsupported type is error 100
+    // whether or not an object with its name came along.
+    let payload = match body.get(&kind).filter(|v| !v.is_null()) {
+        Some(p) if p.is_object() || (kind == "contacts" && p.is_array()) => Ok(p),
+        Some(_) => Err(GraphError::invalid_value(format!(
+            "{kind} must be an object."
+        ))),
+        None => Err(GraphError::missing(&kind)),
     };
 
     let mut category = "service".to_string();
     let content = match kind.as_str() {
-        "text" => text(payload)?,
-        k if MEDIA_TYPES.contains(&k) => media(k, payload, store)?,
-        "location" => location(payload)?,
-        "contacts" => contacts(payload)?,
-        "reaction" => reaction(payload)?,
-        "interactive" => interactive(payload)?,
+        "text" => text(payload?)?,
+        k if MEDIA_TYPES.contains(&k) => media(k, payload?, store)?,
+        "location" => location(payload?)?,
+        "contacts" => contacts(payload?)?,
+        "reaction" => reaction(payload?)?,
+        "interactive" => interactive(payload?)?,
         "template" => {
-            let (content, cat) = template(payload, store)?;
+            let (content, cat) = template(payload?, store)?;
             category = cat;
             content
         }
@@ -674,6 +673,20 @@ mod tests {
     fn unknown_media_id_is_code_100() {
         let body = json!({ "messaging_product": "whatsapp", "to": "5511999990001", "type": "image", "image": { "id": "999" } });
         assert_eq!(code(outbound(&body, &store())), 100);
+    }
+
+    #[test]
+    fn unsupported_type_is_code_100_with_or_without_its_object() {
+        let s = store();
+        let bare =
+            json!({ "messaging_product": "whatsapp", "to": "5511999990001", "type": "poll" });
+        assert_eq!(code(outbound(&bare, &s)), 100);
+        let with_object = json!({ "messaging_product": "whatsapp", "to": "5511999990001", "type": "poll", "poll": { "name": "x" } });
+        assert_eq!(code(outbound(&with_object, &s)), 100);
+        // A supported type without its object is still a missing parameter.
+        let no_image =
+            json!({ "messaging_product": "whatsapp", "to": "5511999990001", "type": "image" });
+        assert_eq!(code(outbound(&no_image, &s)), 131008);
     }
 
     #[test]
