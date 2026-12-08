@@ -69,6 +69,7 @@ impl Shared {
 pub fn install_crypto_provider() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
+        #[allow(deprecated, reason = "Keep ring for cross-compilation")]
         let _ = rustls::crypto::ring::default_provider().install_default();
     });
 }
