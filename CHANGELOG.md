@@ -16,6 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - UI: replies show the quoted message; control API errors show their text instead of "400 Bad Request"; Setup shows the Graph base URL (`/v23.0`, not the zapsim version) and the real access token rule, and its sample `curl` shows where the token goes when `--access-token` is set; the reaction button no longer overflows the chat; "typing…" ends after 25 seconds; avatars keep emoji initials whole, flags and skin tones included; unread badges are cleared on reset.
 - The startup log shows the Graph URL with `v23.0`, like the README and the UI (it said `v21.0`).
 - Echo bot: "olá" opens the menu like "ola" does.
+- Echo bot: a reply that failed with a Graph error still marked the message as answered, and the webhook had already been acknowledged, so the message was never answered. The bot now replies before acknowledging, and answers `503` when the reply fails, so the delivery is retried. Repeated deliveries of a message still being answered wait for that reply.
 
 ## [0.1.0] - 2026-12-01
 
