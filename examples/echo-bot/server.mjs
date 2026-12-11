@@ -17,7 +17,7 @@ const ACCESS_TOKEN = process.env.ACCESS_TOKEN ?? "test-token";
 const APP_SECRET = process.env.APP_SECRET ?? "zapsim-app-secret";
 const VERIFY_TOKEN = process.env.VERIFY_TOKEN ?? "zapsim-verify-token";
 
-const seen = new Set(); // webhook deliveries are at-least-once: dedupe by message id
+const deliveries = new Map(); // duplicates share the result of the first delivery
 
 async function graph(body) {
   const res = await fetch(`${GRAPH_URL}/${GRAPH_VERSION}/${PHONE_NUMBER_ID}/messages`, {
@@ -26,7 +26,7 @@ async function graph(body) {
     body: JSON.stringify({ messaging_product: "whatsapp", ...body }),
   });
   const json = await res.json();
-  if (!res.ok) console.error("graph error", json.error?.code, json.error?.message);
+  if (!res.ok) throw new Error(`Graph HTTP ${res.status}: ${json.error?.message ?? res.statusText}`);
   return json;
 }
 
@@ -67,9 +67,18 @@ const catalog = (to) =>
     },
   });
 
-async function onMessage(msg) {
-  if (seen.has(msg.id)) return;
-  seen.add(msg.id);
+function onMessage(msg) {
+  if (!deliveries.has(msg.id)) {
+    const delivery = replyToMessage(msg).then(() => undefined).catch((error) => {
+      deliveries.delete(msg.id);
+      throw error;
+    });
+    deliveries.set(msg.id, delivery);
+  }
+  return deliveries.get(msg.id);
+}
+
+async function replyToMessage(msg) {
   const from = msg.from;
 
   // Blue ticks + "typing…" while we think.
@@ -126,14 +135,24 @@ createServer(async (req, res) => {
   const raw = Buffer.concat(chunks);
   if (!validSignature(raw, req.headers["x-hub-signature-256"])) return res.writeHead(401).end("bad signature");
 
-  // Acknowledge fast; WhatsApp retries anything that is not a 200.
-  res.writeHead(200).end();
-
-  const body = JSON.parse(raw);
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return res.writeHead(400).end("invalid JSON");
+  }
+  const pending = [];
   for (const entry of body.entry ?? [])
     for (const change of entry.changes ?? []) {
       const value = change.value ?? {};
-      for (const msg of value.messages ?? []) onMessage(msg).catch((e) => console.error(e));
+      for (const msg of value.messages ?? []) pending.push(onMessage(msg));
       for (const st of value.statuses ?? []) console.log(`status ${st.id.slice(-8)} → ${st.status}`);
     }
+  try {
+    await Promise.all(pending);
+    res.writeHead(200).end();
+  } catch (error) {
+    console.error(error.message);
+    res.writeHead(503).end("retry delivery");
+  }
 }).listen(PORT, () => console.log(`echo-bot listening on http://localhost:${PORT}/webhook`));
