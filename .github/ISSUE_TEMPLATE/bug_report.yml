@@ -11,7 +11,7 @@ body:
     attributes:
       label: zapsim version
       description: Output of `zapsim --version`, or the Docker tag you use.
-      placeholder: zapsim 0.1.0
+      placeholder: zapsim 0.1.1
     validations:
       required: true
   - type: textarea
