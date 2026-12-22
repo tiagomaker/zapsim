@@ -18,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The startup log shows the Graph URL with `v23.0`, like the README and the UI (it said `v21.0`).
 - Echo bot: "olá" opens the menu like "ola" does.
 - Echo bot: a reply that failed with a Graph error still marked the message as answered, and the webhook had already been acknowledged, so the message was never answered. The bot now replies before acknowledging, and answers `503` when the reply fails, so the delivery is retried. Repeated deliveries of a message still being answered wait for that reply.
+- `POST /_zapsim/api/reset` and the reset button in the UI removed the templates loaded with `--templates`, so sending one failed with error `132001` until a restart. A reset now goes back to the templates of the startup.
 
 ### Security
 

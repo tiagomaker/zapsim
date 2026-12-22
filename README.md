@@ -197,7 +197,7 @@ Everything the UI does is available over HTTP, which makes zapsim easy to drive 
 | `PUT` | `/_zapsim/api/settings` | `{"webhook_url": …, "auto_read": …, "chaos": {…}}` |
 | `POST` | `/_zapsim/api/verify` | Run the webhook verification handshake now. |
 | `POST` | `/_zapsim/api/webhooks/{id}/replay` | Re-deliver a logged webhook. |
-| `POST` | `/_zapsim/api/reset` | Clear all state. |
+| `POST` | `/_zapsim/api/reset` | Clear all state. Templates go back to the ones at startup, `--templates` included. |
 | `GET` | `/_zapsim/events` | Server-sent events stream used by the UI. |
 
 Inbound messages mirror the webhook shape, with shortcuts (`text` may be a plain string; media only needs the uploaded `id`):

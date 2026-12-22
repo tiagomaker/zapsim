@@ -714,3 +714,50 @@ async fn crafted_json_does_not_take_the_simulator_down() {
     assert_eq!(res.status(), 422);
     sim.inbound("+55 54 99999-0000", "still here").await;
 }
+
+#[tokio::test]
+async fn reset_keeps_the_templates_given_at_startup() {
+    let file = std::env::temp_dir().join(format!("zapsim-reset-{}.json", std::process::id()));
+    let template = |name: &str| {
+        json!({
+            "name": name,
+            "language": "pt_BR",
+            "category": "UTILITY",
+            "components": [{ "type": "BODY", "text": "Pedido enviado" }],
+        })
+    };
+    std::fs::write(&file, json!([template("pedido_enviado")]).to_string()).unwrap();
+    let mut cfg = Config::for_tests();
+    cfg.templates = Some(file.clone());
+    let sim = Sim::start(cfg).await;
+    std::fs::remove_file(&file).unwrap();
+
+    let names = || {
+        let store = sim.state.store();
+        let mut names: Vec<String> = store.templates.iter().map(|t| t.name.clone()).collect();
+        names.sort();
+        names
+    };
+    let at_startup = names();
+    assert!(at_startup.contains(&"pedido_enviado".to_string()));
+
+    let created = sim
+        .http
+        .post(format!(
+            "{}/v23.0/{}/message_templates",
+            sim.base, sim.state.config.waba_id
+        ))
+        .bearer_auth(TOKEN)
+        .json(&template("criado_depois"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(created.status(), 200);
+    assert_ne!(names(), at_startup);
+
+    let (status, _) = sim
+        .control(reqwest::Method::POST, "/reset", json!({}))
+        .await;
+    assert_eq!(status, 200);
+    assert_eq!(names(), at_startup);
+}

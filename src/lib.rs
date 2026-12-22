@@ -94,12 +94,7 @@ pub async fn bind(mut config: Config) -> std::io::Result<(TcpListener, AppState)
         None => Vec::new(),
     };
     let state = Shared::new(config);
-    {
-        let mut store = state.store();
-        for t in templates {
-            store.add_template(t);
-        }
-    }
+    state.store().load_templates(templates);
     Ok((listener, state))
 }
 

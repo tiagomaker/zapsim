@@ -333,12 +333,15 @@ pub struct Store {
     pub logs: VecDeque<ApiLog>,
     pub webhooks: VecDeque<Delivery>,
     pub limiter: RateLimiter,
+    /// What a reset goes back to: the defaults plus the ones loaded at startup.
+    startup_templates: Vec<Template>,
     window_secs: u64,
     br_legacy: bool,
 }
 
 impl Store {
     pub fn new(config: &Config) -> Self {
+        let templates = default_templates();
         Self {
             settings: Settings {
                 webhook_url: config.webhook_url.clone().filter(|u| !u.trim().is_empty()),
@@ -348,7 +351,8 @@ impl Store {
             contacts: HashMap::new(),
             messages: VecDeque::new(),
             media: HashMap::new(),
-            templates: default_templates(),
+            startup_templates: templates.clone(),
+            templates,
             logs: VecDeque::new(),
             webhooks: VecDeque::new(),
             limiter: RateLimiter::new(config.rate_limit),
@@ -357,14 +361,14 @@ impl Store {
         }
     }
 
-    /// Clears conversations, logs and media; restores default templates.
+    /// Clears conversations, logs and media; restores the templates of the startup.
     pub fn reset(&mut self) {
         self.contacts.clear();
         self.messages.clear();
         self.media.clear();
         self.logs.clear();
         self.webhooks.clear();
-        self.templates = default_templates();
+        self.templates = self.startup_templates.clone();
         self.settings.chaos = Chaos::default();
     }
 
@@ -469,6 +473,14 @@ impl Store {
             .retain(|t| !(t.name == template.name && t.language == template.language));
         self.templates.push(template.clone());
         template
+    }
+
+    /// Adds the templates given at startup, which a reset keeps.
+    pub fn load_templates(&mut self, templates: Vec<Template>) {
+        for template in templates {
+            self.add_template(template);
+        }
+        self.startup_templates = self.templates.clone();
     }
 
     /// Full snapshot for the UI.
