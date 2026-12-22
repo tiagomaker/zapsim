@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::error::GraphError;
 use crate::store::Store;
-use crate::util::{self, count_placeholders, fill_placeholders};
+use crate::util::{self, count_placeholders, fill_placeholders, named_placeholders};
 
 const MEDIA_TYPES: [&str; 5] = ["image", "video", "audio", "document", "sticker"];
 const CAPTION_TYPES: [&str; 3] = ["image", "video", "document"];
@@ -534,20 +534,41 @@ fn template(p: &Value, store: &Store) -> Result<(Value, String), GraphError> {
         let is_text = kind == "body"
             || str_field(component, "format").is_none_or(|f| f.eq_ignore_ascii_case("text"));
         if is_text {
-            let expected = count_placeholders(text);
+            let named = named_placeholders(text);
+            let expected = if named.is_empty() {
+                count_placeholders(text)
+            } else {
+                named.len()
+            };
             if params.len() != expected {
                 return Err(GraphError::template_params(kind, params.len(), expected));
+            }
+            // Named parameters are matched by `parameter_name`, in any order.
+            for name in &named {
+                if !params
+                    .iter()
+                    .any(|p| str_field(p, "parameter_name") == Some(name))
+                {
+                    return Err(GraphError::invalid_parameter(format!(
+                        "template {kind} needs a parameter with parameter_name '{name}'."
+                    )));
+                }
             }
             let values = params
                 .iter()
                 .enumerate()
                 .map(|(i, p)| {
-                    render_param(p).ok_or_else(|| {
+                    let value = render_param(p).ok_or_else(|| {
                         GraphError::invalid_value(format!(
                             "template {kind} parameter {} is not a supported type.",
                             i + 1
                         ))
-                    })
+                    })?;
+                    let name = match str_field(p, "parameter_name") {
+                        Some(name) if !named.is_empty() => name.to_string(),
+                        _ => (i + 1).to_string(),
+                    };
+                    Ok((name, value))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             if !text.is_empty() {
@@ -717,5 +738,37 @@ mod tests {
         let missing = json!({ "messaging_product": "whatsapp", "to": "5511999990001", "type": "template",
             "template": { "name": "order_update", "language": { "code": "en_US" } } });
         assert_eq!(code(outbound(&missing, &s)), 132001);
+    }
+
+    #[test]
+    fn named_template_parameters() {
+        let mut s = store();
+        s.add_template(
+            serde_json::from_value(json!({ "name": "shipping", "language": "en_US", "components": [
+                { "type": "BODY", "text": "Hi {{first_name}}, order {{order_id}} has shipped. Thanks, {{first_name}}!" }
+            ] }))
+            .unwrap(),
+        );
+        let send = |parameters: Value| {
+            let p = json!({ "messaging_product": "whatsapp", "to": "5511999990001", "type": "template",
+                "template": { "name": "shipping", "language": { "code": "en_US" }, "components": [
+                    { "type": "body", "parameters": parameters }
+                ] } });
+            outbound(&p, &s)
+        };
+        let order = json!({ "type": "text", "parameter_name": "order_id", "text": "#42" });
+        let name = json!({ "type": "text", "parameter_name": "first_name", "text": "Ana" });
+        let unnamed = json!({ "type": "text", "text": "Ana" });
+
+        // Matched by name, so the order does not matter.
+        let out = send(json!([order, name])).unwrap();
+        assert_eq!(
+            out.content["rendered"]["body"],
+            "Hi Ana, order #42 has shipped. Thanks, Ana!"
+        );
+        assert_eq!(code(send(json!([]))), 132000);
+        assert_eq!(code(send(json!([name]))), 132000);
+        assert_eq!(code(send(json!([order, unnamed]))), 100);
+        assert_eq!(code(send(json!([order, order]))), 100);
     }
 }

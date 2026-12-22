@@ -107,11 +107,29 @@ pub fn count_placeholders(text: &str) -> usize {
     max
 }
 
-/// Replaces `{{n}}` placeholders with the given values (1-based).
-pub fn fill_placeholders(text: &str, values: &[String]) -> String {
+/// Lists the distinct named placeholders (`{{first_name}}`) in template text, in order of appearance.
+pub fn named_placeholders(text: &str) -> Vec<&str> {
+    let mut names = Vec::new();
+    for part in text.split("{{").skip(1) {
+        let Some((name, _)) = part.split_once("}}") else {
+            continue;
+        };
+        let valid = name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+            && name.contains(|c: char| !c.is_ascii_digit());
+        if valid && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
+}
+
+/// Replaces each `{{name}}` placeholder with its value (the name is `1`, `2`… when positional).
+pub fn fill_placeholders(text: &str, values: &[(String, String)]) -> String {
     let mut out = text.to_string();
-    for (i, v) in values.iter().enumerate() {
-        out = out.replace(&format!("{{{{{}}}}}", i + 1), v);
+    for (name, value) in values {
+        out = out.replace(&format!("{{{{{name}}}}}"), value);
     }
     out
 }
@@ -159,8 +177,15 @@ mod tests {
         assert_eq!(count_placeholders("Hi {{1}}, order {{2}} ships {{2}}"), 2);
         assert_eq!(count_placeholders("No params"), 0);
         assert_eq!(
-            fill_placeholders("Hi {{1}} / {{2}}", &["Ana".into(), "42".into()]),
+            fill_placeholders(
+                "Hi {{1}} / {{2}}",
+                &[("1".into(), "Ana".into()), ("2".into(), "42".into())]
+            ),
             "Hi Ana / 42"
+        );
+        assert_eq!(
+            named_placeholders("Hi {{first_name}}, {{order_2}} {{first_name}} {{1}} {{}} {{x"),
+            ["first_name", "order_2"]
         );
     }
 

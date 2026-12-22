@@ -168,7 +168,7 @@ Any code can also be forced with chaos `next_error`.
 
 | Code | When |
 |---|---|
-| `100` | Invalid parameter — malformed JSON, missing `messaging_product` or `to`, unsupported message type, unknown media or object IDs. |
+| `100` | Invalid parameter — malformed JSON, missing `messaging_product` or `to`, unsupported message type, unknown media or object IDs, missing or unknown `parameter_name` in a template with named parameters. |
 | `190` | Missing or invalid access token. |
 | `130429` | Rate limit hit (`--rate-limit`). |
 | `131008` | Required parameter is missing. |

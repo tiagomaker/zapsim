@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Chaos `next_error` applies to every Graph route, as documented, not only `/messages`, and the "Armed" note in the UI clears once the errors are used up, also when the requests that use them arrive at the same time.
 - Interactive list messages accept a body of up to 4096 characters (it was capped at 1024, the limit for reply buttons).
 - Sending media with an unknown `id` returns error `100`, as documented, instead of `131009`.
+- Templates with named parameters (`{{first_name}}`, sent with `parameter_name`) can be sent: a correct request got error `132000`, and one with no parameters was accepted and showed `{{first_name}}` to the customer.
 - A message with an unsupported `type` returns error `100`, as documented, also when no object with that name comes with it (it was `131008`).
 - `paging.next` in the template list keeps the requested Graph version and filters; it used to point at `v21.0` and drop `name`, `status` and `language`.
 - UI: replies show the quoted message; control API errors show their text instead of "400 Bad Request"; Setup shows the Graph base URL (`/v23.0`, not the zapsim version) and the real access token rule, and its sample `curl` shows where the token goes when `--access-token` is set; the reaction button no longer overflows the chat; "typing…" ends after 25 seconds; avatars keep emoji initials whole, flags and skin tones included; unread badges are cleared on reset.
