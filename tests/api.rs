@@ -690,3 +690,27 @@ async fn graph_verify_get_and_state_snapshot() {
         .unwrap();
     assert_eq!(phone["verified_name"], "Acme Store");
 }
+
+/// RUSTSEC-2026-0650: this body used to overflow the stack and abort the process.
+#[tokio::test]
+async fn crafted_json_does_not_take_the_simulator_down() {
+    let mut body = "1".to_string();
+    for _ in 0..200 {
+        let text = format!("{}{body}{}", "[".repeat(120), "]".repeat(120))
+            .replace('\\', "\\u005c")
+            .replace('"', "\\u0022");
+        body = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+    }
+
+    let sim = Sim::start(Config::for_tests()).await;
+    let res = sim
+        .http
+        .post(format!("{}/_zapsim/api/inbound", sim.base))
+        .header("content-type", "application/json")
+        .body(body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 422);
+    sim.inbound("+55 54 99999-0000", "still here").await;
+}

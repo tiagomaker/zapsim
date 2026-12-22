@@ -18,6 +18,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Echo bot: "olá" opens the menu like "ola" does.
 - Echo bot: a reply that failed with a Graph error still marked the message as answered, and the webhook had already been acknowledged, so the message was never answered. The bot now replies before acknowledging, and answers `503` when the reply fails, so the delivery is retried. Repeated deliveries of a message still being answered wait for that reply.
 
+### Security
+
+- Updated `serde_json` to 1.0.157. A crafted JSON body of about 100 KB sent to the control API, which needs no token, or to `/messages` overflowed the stack and stopped the simulator ([RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html)).
+
 ## [0.1.0] - 2026-12-01
 
 ### Added
